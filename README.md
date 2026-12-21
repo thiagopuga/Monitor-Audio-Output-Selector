@@ -1,6 +1,6 @@
-# Trocar Automaticamente Entrada de Áudio
+# Monitor-Audio-Output-Selector
 
-Cópia de uma automação Hammerspoon. Apesar do nome da pasta, o arquivo atual seleciona a saída de áudio do monitor. Ativação no Mac não confirmada.
+Cópia de uma automação Hammerspoon. O arquivo atual seleciona a saída de áudio do monitor, com alvo configurado como `LG ULTRAWIDE`. Ativação no Mac não confirmada.
 
 Consulte as [regras locais](AGENTS.md) antes de alterações.
 
