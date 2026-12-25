@@ -1,33 +1,33 @@
 # Monitor-Audio-Output-Selector
 
-Cópia de uma automação Hammerspoon. O arquivo atual seleciona a saída de áudio do monitor, com alvo configurado como `LG ULTRAWIDE`. Ativação no Mac não confirmada.
+Automação do Hammerspoon que devolve o som ao monitor escolhido quando ele reconecta ou o Mac acorda. Está em uso neste Mac: bkp_init.lua é a cópia versionada de ~/.hammerspoon/init.lua.
 
 Consulte as [regras locais](AGENTS.md) antes de alterações.
 
 ## Arquitetura
 
-bkp_init.lua observa tela, energia e desbloqueio. Timers reavaliam a saída e descartam tentativas antigas. O ZIP é material local.
+bkp_init.lua observa tela, energia e desbloqueio. Timers reavaliam a saída e descartam tentativas antigas. O ícone 🔊 na barra de menus lista as saídas ligadas e guarda a escolhida nas preferências do Hammerspoon, na chave saidaDeAudioEscolhida. Enquanto nada foi escolhido, vale `LG ULTRAWIDE`. O ZIP é material local.
 
 ## Requisitos
 
-macOS e Hammerspoon compatível. Verifique o nome da saída esperada antes de usar.
+macOS e Hammerspoon compatível, aberto ao entrar no Mac.
 
 ## Execução
 
-Compare a cópia com a configuração em uso. O arquivo não deve ser carregado automaticamente. A ativação exige escolha explícita do destino.
+Para trocar de monitor, clique em 🔊 na barra de menus e escolha a saída. Para instalar uma versão nova, guarde a configuração em uso, copie bkp_init.lua para ~/.hammerspoon/init.lua e use Reload Config no menu do Hammerspoon.
 
 ## Validação
 
-Se houver luac compatível, execute luac -p bkp_init.lua. Em ambiente isolado, valide conexão, desconexão, repouso e retomada. Preserve a configuração de áudio do usuário.
+Execute `python3 Tests/run.py`. O teste simula reconexão, retomada e escolha no menu, sem tocar no áudio do Mac. Confira com `cmp ~/.hammerspoon/init.lua bkp_init.lua` se a cópia é igual à que está em uso.
 
 ## Recuperação
 
-Guarde a configuração ativa antes de testar. Em caso de falha, recupere a cópia anterior e confira a saída selecionada.
+Guarde a configuração ativa antes de testar. Em caso de falha, recupere a cópia anterior e confira a saída selecionada. A versão de antes do menu está em ~/.hammerspoon/init-antes-do-menu.lua e no commit 4c50397.
 
 ## Backlog proposto
 
-Confirmar se a cópia corresponde ao script ativo sem substituí-lo.
+Conferir com o monitor real se a escolha continua valendo depois de desconectar e acordar o Mac.
 
 ## Roadmap proposto
 
-Parametrizar a saída caso o projeto volte ao uso ativo.
+Permitir pausar a troca automática pelo menu.

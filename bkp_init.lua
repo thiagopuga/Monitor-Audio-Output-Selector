@@ -1,4 +1,13 @@
-local targetOutputName = "LG ULTRAWIDE"
+-- A escolha feita no menu fica guardada no Hammerspoon. O nome abaixo vale enquanto nada foi escolhido.
+local settingsKey = "saidaDeAudioEscolhida"
+local initialOutputName = "LG ULTRAWIDE"
+
+local function savedOutputName()
+  local saved = hs.settings.get(settingsKey)
+  return type(saved) == "string" and saved ~= "" and saved or initialOutputName
+end
+
+local targetOutputName = savedOutputName()
 
 local retryTimer = nil
 local retryToken = 0
@@ -8,7 +17,7 @@ local function defaultOutputName()
   return device and device:name() or "nenhuma"
 end
 
-local function setOutputToLG(showAlert)
+local function setOutputToTarget(showAlert)
   local device = hs.audiodevice.findOutputByName(targetOutputName)
 
   if not device then
@@ -39,7 +48,7 @@ local function setOutputToLG(showAlert)
   return false
 end
 
-local function forceOutputToLG(reason)
+local function forceOutputToTarget(reason)
   retryToken = retryToken + 1
   local token = retryToken
   local attempt = 0
@@ -61,7 +70,7 @@ local function forceOutputToLG(reason)
     attempt = attempt + 1
     local isLastAttempt = attempt >= maxAttempts
 
-    if setOutputToLG(isLastAttempt) or isLastAttempt then
+    if setOutputToTarget(isLastAttempt) or isLastAttempt then
       if retryTimer then
         retryTimer:stop()
         retryTimer = nil
@@ -75,12 +84,51 @@ local function forceOutputToLG(reason)
   retryTimer = hs.timer.doAfter(0.5, try)
 end
 
+local function chooseOutput(name)
+  targetOutputName = name
+  hs.settings.set(settingsKey, name)
+  forceOutputToTarget("escolha no menu")
+end
+
+-- Lista as saidas ligadas agora. A escolhida aparece mesmo desconectada.
+local function outputMenu()
+  local items = { { title = "Enviar o som para:", disabled = true } }
+  local found = false
+  local listed = {}
+
+  for _, device in ipairs(hs.audiodevice.allOutputDevices()) do
+    local name = device:name()
+    if name and not listed[name] then
+      listed[name] = true
+      found = found or name == targetOutputName
+      table.insert(items, {
+        title = name,
+        checked = name == targetOutputName,
+        fn = function() chooseOutput(name) end
+      })
+    end
+  end
+
+  if not found then
+    table.insert(items, { title = targetOutputName .. " (desconectado)", checked = true, disabled = true })
+  end
+  return items
+end
+
+-- Global para nao ser descartado pela limpeza de memoria do Lua.
+audioOutputMenu = hs.menubar.new()
+if audioOutputMenu then
+  audioOutputMenu:setTitle("🔊")
+  audioOutputMenu:setTooltip("Escolher para onde vai o som")
+  audioOutputMenu:setMenu(outputMenu)
+end
+
 -- Ao carregar/recarregar o Hammerspoon.
-forceOutputToLG("hammerspoon carregado")
+forceOutputToTarget("hammerspoon carregado")
 
 -- Quando monitor/HDMI/USB-C muda, o audio do monitor pode aparecer depois da tela.
 local screenWatcher = hs.screen.watcher.new(function()
-  forceOutputToLG("mudanca de tela")
+  forceOutputToTarget("mudanca de tela")
 end)
 screenWatcher:start()
 
@@ -94,7 +142,7 @@ local caffeinateWatcher = hs.caffeinate.watcher.new(function(event)
     or event == hs.caffeinate.watcher.systemDidWake
     or event == hs.caffeinate.watcher.screensDidWake
   then
-    forceOutputToLG(eventName)
+    forceOutputToTarget(eventName)
   end
 end)
 caffeinateWatcher:start()
@@ -102,6 +150,6 @@ caffeinateWatcher:start()
 -- Notificacao distribuida enviada pelo macOS quando a tela e desbloqueada.
 -- Ajuda a capturar desbloqueios que nao passam pelo mesmo evento de sessao.
 local unlockNotificationWatcher = hs.distributednotifications.new(function(notificationName)
-  forceOutputToLG(notificationName)
+  forceOutputToTarget(notificationName)
 end, "com.apple.screenIsUnlocked")
 unlockNotificationWatcher:start()
