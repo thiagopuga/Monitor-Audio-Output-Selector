@@ -6,7 +6,7 @@ Consulte as [regras locais](AGENTS.md) antes de alterações.
 
 ## Arquitetura
 
-bkp_init.lua observa tela, energia e desbloqueio. Timers reavaliam a saída e descartam tentativas antigas. O ícone 🔊 na barra de menus lista as saídas ligadas e guarda a escolhida nas preferências do Hammerspoon, na chave saidaDeAudioEscolhida. Enquanto nada foi escolhido, vale `LG ULTRAWIDE`. O ZIP é material local.
+bkp_init.lua observa tela, energia, desbloqueio e a chegada de saídas de som. Se a saída escolhida não está ligada, como em outro monitor, nada é tentado nem avisado. Quando ela chega, a troca é feita uma vez, com até cinco tentativas se outro programa a desfizer. A cópia criada pelo eqMac, com o sufixo (eqMac), vale como a mesma saída. O ícone 🔊 na barra de menus lista as saídas ligadas e guarda a escolhida nas preferências do Hammerspoon, na chave saidaDeAudioEscolhida. Enquanto nada foi escolhido, vale `LG ULTRAWIDE`. O ZIP é material local.
 
 ## Requisitos
 
@@ -18,7 +18,7 @@ Para trocar de monitor, clique em 🔊 na barra de menus e escolha a saída. Par
 
 ## Validação
 
-Execute `python3 Tests/run.py`. O teste simula reconexão, retomada e escolha no menu, sem tocar no áudio do Mac. Confira com `cmp ~/.hammerspoon/init.lua bkp_init.lua` se a cópia é igual à que está em uso.
+Execute `python3 Tests/run.py`. O teste simula outro monitor, reconexão, eqMac, retomada e escolha no menu, sem tocar no áudio do Mac. Confira com `cmp ~/.hammerspoon/init.lua bkp_init.lua` se a cópia é igual à que está em uso.
 
 ## Recuperação
 
@@ -26,7 +26,7 @@ Guarde a configuração ativa antes de testar. Em caso de falha, recupere a cóp
 
 ## Backlog proposto
 
-Conferir com o monitor real se a escolha continua valendo depois de desconectar e acordar o Mac.
+Conferir com o LG ULTRAWIDE real se o som volta uma vez ao reconectar e ao acordar o Mac, com o eqMac aberto.
 
 ## Roadmap proposto
 

@@ -9,75 +9,69 @@ end
 
 local targetOutputName = savedOutputName()
 
+local eqMacSuffix = " (eqMac)"
 local retryTimer = nil
 local retryToken = 0
+local targetWasPresent = false
 
 local function defaultOutputName()
   local device = hs.audiodevice.defaultOutputDevice()
   return device and device:name() or "nenhuma"
 end
 
-local function setOutputToTarget(showAlert)
-  local device = hs.audiodevice.findOutputByName(targetOutputName)
-
-  if not device then
-    hs.printf("Audio: '%s' nao encontrado. Saida atual: %s", targetOutputName, defaultOutputName())
-    if showAlert then
-      hs.alert.show("Audio '" .. targetOutputName .. "' nao encontrado")
-    end
-    return false
-  end
-
-  local before = defaultOutputName()
-  device:setDefaultOutputDevice()
-
-  if device.setDefaultEffectDevice then
-    device:setDefaultEffectDevice()
-  end
-
-  local after = defaultOutputName()
-  hs.printf("Audio: antes=%s, depois=%s, alvo=%s", before, after, targetOutputName)
-
-  if after == targetOutputName then
-    if showAlert and before ~= targetOutputName then
-      hs.alert.show("Saida de audio: " .. targetOutputName)
-    end
-    return true
-  end
-
-  return false
+-- O eqMac troca a saida escolhida por uma copia dele, com o mesmo nome e um sufixo. Vale como a mesma saida.
+local function isTarget(name)
+  return name == targetOutputName or name == targetOutputName .. eqMacSuffix
 end
 
-local function forceOutputToTarget(reason)
-  retryToken = retryToken + 1
-  local token = retryToken
-  local attempt = 0
-  local maxAttempts = 20
-  local intervalSeconds = 2
+local function targetDevice()
+  return hs.audiodevice.findOutputByName(targetOutputName)
+end
 
+local function stopRetry()
+  retryToken = retryToken + 1
   if retryTimer then
     retryTimer:stop()
     retryTimer = nil
   end
+end
 
-  hs.printf("Audio: agendando troca para '%s'. Motivo: %s", targetOutputName, reason or "desconhecido")
+-- Sem a saida escolhida ligada, nao tenta nem avisa: o som fica onde esta.
+local function forceOutputToTarget(reason)
+  stopRetry()
+  local token = retryToken
+  local attempt = 0
+  local maxAttempts = 5
+  local intervalSeconds = 2
 
   local function try()
     if token ~= retryToken then
       return
     end
+    retryTimer = nil
 
+    local device = targetDevice()
+    if not device then
+      hs.printf("Audio: '%s' desconectado. Nada a fazer. Saida atual: %s", targetOutputName, defaultOutputName())
+      return
+    end
+    local before = defaultOutputName()
+    if isTarget(before) then
+      return
+    end
     attempt = attempt + 1
-    local isLastAttempt = attempt >= maxAttempts
-
-    if setOutputToTarget(isLastAttempt) or isLastAttempt then
-      if retryTimer then
-        retryTimer:stop()
-        retryTimer = nil
-      end
+    if attempt > maxAttempts then
+      hs.alert.show("Nao consegui enviar o som para " .. targetOutputName)
       return
     end
 
+    device:setDefaultOutputDevice()
+    if device.setDefaultEffectDevice then
+      device:setDefaultEffectDevice()
+    end
+    hs.printf("Audio: antes=%s, depois=%s, alvo=%s, motivo=%s", before, defaultOutputName(), targetOutputName,
+      reason or "desconhecido")
+    -- Confere de novo depois, porque outro programa pode desfazer a troca.
     retryTimer = hs.timer.doAfter(intervalSeconds, try)
   end
 
@@ -87,6 +81,7 @@ end
 local function chooseOutput(name)
   targetOutputName = name
   hs.settings.set(settingsKey, name)
+  targetWasPresent = targetDevice() ~= nil
   forceOutputToTarget("escolha no menu")
 end
 
@@ -98,7 +93,8 @@ local function outputMenu()
 
   for _, device in ipairs(hs.audiodevice.allOutputDevices()) do
     local name = device:name()
-    if name and not listed[name] then
+    local fromEqMac = name and (name:sub(-#eqMacSuffix) == eqMacSuffix or name:sub(1, 12) == "eqMac Export")
+    if name and not fromEqMac and not listed[name] then
       listed[name] = true
       found = found or name == targetOutputName
       table.insert(items, {
@@ -126,7 +122,20 @@ end
 -- Ao carregar/recarregar o Hammerspoon.
 forceOutputToTarget("hammerspoon carregado")
 
--- Quando monitor/HDMI/USB-C muda, o audio do monitor pode aparecer depois da tela.
+-- O audio do monitor pode aparecer depois da tela: troca uma vez, quando a saida escolhida chega.
+targetWasPresent = targetDevice() ~= nil
+hs.audiodevice.watcher.setCallback(function(event)
+  if event ~= "dev#" then
+    return
+  end
+  local present = targetDevice() ~= nil
+  if present and not targetWasPresent then
+    forceOutputToTarget("saida conectada")
+  end
+  targetWasPresent = present
+end)
+hs.audiodevice.watcher.start()
+
 local screenWatcher = hs.screen.watcher.new(function()
   forceOutputToTarget("mudanca de tela")
 end)
