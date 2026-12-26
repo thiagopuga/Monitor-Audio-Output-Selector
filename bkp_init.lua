@@ -9,6 +9,11 @@ end
 
 local targetOutputName = savedOutputName()
 
+-- A segunda opcao vale so enquanto a escolhida esta desligada. Vazia, o som fica onde esta.
+local secondKey = "segundaSaidaDeAudio"
+local savedSecond = hs.settings.get(secondKey)
+local secondOutputName = type(savedSecond) == "string" and savedSecond ~= "" and savedSecond or nil
+
 -- A pausa tambem fica guardada e nao muda a saida escolhida.
 local pausedKey = "trocaDeSomPausada"
 local paused = hs.settings.get(pausedKey) == true
@@ -16,7 +21,7 @@ local paused = hs.settings.get(pausedKey) == true
 local eqMacSuffix = " (eqMac)"
 local retryTimer = nil
 local retryToken = 0
-local targetWasPresent = false
+local lastWantedName = nil
 
 local function defaultOutputName()
   local device = hs.audiodevice.defaultOutputDevice()
@@ -24,12 +29,23 @@ local function defaultOutputName()
 end
 
 -- O eqMac troca a saida escolhida por uma copia dele, com o mesmo nome e um sufixo. Vale como a mesma saida.
-local function isTarget(name)
-  return name == targetOutputName or name == targetOutputName .. eqMacSuffix
+local function isSameOutput(name, wanted)
+  return name == wanted or name == wanted .. eqMacSuffix
 end
 
-local function targetDevice()
-  return hs.audiodevice.findOutputByName(targetOutputName)
+-- A escolhida, se estiver ligada. Senao, a segunda opcao, se estiver ligada.
+local function wantedDevice()
+  for _, name in ipairs({ targetOutputName, secondOutputName }) do
+    local device = hs.audiodevice.findOutputByName(name)
+    if device then
+      return device, name
+    end
+  end
+end
+
+local function wantedName()
+  local _, name = wantedDevice()
+  return name
 end
 
 local function stopRetry()
@@ -40,7 +56,7 @@ local function stopRetry()
   end
 end
 
--- Sem a saida escolhida ligada, nao tenta nem avisa: o som fica onde esta.
+-- Sem a saida escolhida nem a segunda ligada, nao tenta nem avisa: o som fica onde esta.
 -- Na pausa, so uma escolha feita no menu muda o som.
 local function forceOutputToTarget(reason, chosen)
   if paused and not chosen then
@@ -58,18 +74,18 @@ local function forceOutputToTarget(reason, chosen)
     end
     retryTimer = nil
 
-    local device = targetDevice()
+    local device, wanted = wantedDevice()
     if not device then
       hs.printf("Audio: '%s' desconectado. Nada a fazer. Saida atual: %s", targetOutputName, defaultOutputName())
       return
     end
     local before = defaultOutputName()
-    if isTarget(before) then
+    if isSameOutput(before, wanted) then
       return
     end
     attempt = attempt + 1
     if attempt > maxAttempts then
-      hs.alert.show("Nao consegui enviar o som para " .. targetOutputName)
+      hs.alert.show("Nao consegui enviar o som para " .. wanted)
       return
     end
 
@@ -77,7 +93,7 @@ local function forceOutputToTarget(reason, chosen)
     if device.setDefaultEffectDevice then
       device:setDefaultEffectDevice()
     end
-    hs.printf("Audio: antes=%s, depois=%s, alvo=%s, motivo=%s", before, defaultOutputName(), targetOutputName,
+    hs.printf("Audio: antes=%s, depois=%s, alvo=%s, motivo=%s", before, defaultOutputName(), wanted,
       reason or "desconhecido")
     -- Confere de novo depois, porque outro programa pode desfazer a troca.
     retryTimer = hs.timer.doAfter(intervalSeconds, try)
@@ -89,8 +105,15 @@ end
 local function chooseOutput(name)
   targetOutputName = name
   hs.settings.set(settingsKey, name)
-  targetWasPresent = targetDevice() ~= nil
+  lastWantedName = wantedName()
   forceOutputToTarget("escolha no menu", true)
+end
+
+local function chooseSecond(name)
+  secondOutputName = name
+  hs.settings.set(secondKey, name or "")
+  lastWantedName = wantedName()
+  forceOutputToTarget("segunda opcao")
 end
 
 -- Global para nao ser descartado pela limpeza de memoria do Lua.
@@ -114,30 +137,35 @@ local function togglePause()
   end
 end
 
--- Lista as saidas ligadas agora. A escolhida aparece mesmo desconectada.
-local function outputMenu()
-  local items = { { title = "Enviar o som para:", disabled = true } }
-  local found = false
+-- Acrescenta as saidas ligadas agora. A marcada aparece mesmo desconectada.
+local function addOutputs(items, marked, hidden, choose)
   local listed = {}
 
   for _, device in ipairs(hs.audiodevice.allOutputDevices()) do
     local name = device:name()
     local fromEqMac = name and (name:sub(-#eqMacSuffix) == eqMacSuffix or name:sub(1, 12) == "eqMac Export")
-    if name and not fromEqMac and not listed[name] then
+    if name and name ~= hidden and not fromEqMac and not listed[name] then
       listed[name] = true
-      found = found or name == targetOutputName
-      table.insert(items, {
-        title = name,
-        checked = name == targetOutputName,
-        fn = function() chooseOutput(name) end
-      })
+      table.insert(items, { title = name, checked = name == marked, fn = function() choose(name) end })
     end
   end
 
-  if not found then
-    table.insert(items, { title = targetOutputName .. " (desconectado)", checked = true, disabled = true })
+  if marked and not listed[marked] then
+    table.insert(items, { title = marked .. " (desconectado)", checked = true, disabled = true })
   end
+  return items
+end
+
+local function outputMenu()
+  local items = addOutputs({ { title = "Enviar o som para:", disabled = true } }, targetOutputName, nil, chooseOutput)
+  -- A mesma saida nas duas opcoes equivale a nenhuma segunda.
+  local second = secondOutputName ~= targetOutputName and secondOutputName or nil
+  local none = { title = "Nenhuma", checked = second == nil, fn = function() chooseSecond(nil) end }
   table.insert(items, { title = "-" })
+  table.insert(items, {
+    title = "Se estiver desligada, usar: " .. (second or "nenhuma"),
+    menu = addOutputs({ none }, second, targetOutputName, chooseSecond)
+  })
   table.insert(items, { title = "Pausar a troca automática", checked = paused, fn = togglePause })
   return items
 end
@@ -151,16 +179,17 @@ showState()
 forceOutputToTarget("hammerspoon carregado")
 
 -- O audio do monitor pode aparecer depois da tela: troca uma vez, quando a saida escolhida chega.
-targetWasPresent = targetDevice() ~= nil
+-- Quando ela sai, troca uma vez para a segunda opcao.
+lastWantedName = wantedName()
 hs.audiodevice.watcher.setCallback(function(event)
   if event ~= "dev#" then
     return
   end
-  local present = targetDevice() ~= nil
-  if present and not targetWasPresent then
-    forceOutputToTarget("saida conectada")
+  local wanted = wantedName()
+  if wanted and wanted ~= lastWantedName then
+    forceOutputToTarget("saida conectada ou desligada")
   end
-  targetWasPresent = present
+  lastWantedName = wanted
 end)
 hs.audiodevice.watcher.start()
 

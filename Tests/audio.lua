@@ -22,6 +22,7 @@ local speaker = {
   name = function() return "Caixa Teste" end,
   setDefaultOutputDevice = function(self) current = self end
 }
+local speakerOn = true
 local copy = {name = function() return "LG ULTRAWIDE (eqMac)" end}
 local export = {name = function() return "eqMac Export " end}
 hs = {
@@ -43,12 +44,15 @@ hs = {
   audiodevice = {
     defaultOutputDevice = function() return current end,
     findOutputByName = function(name)
-      if name == "Caixa Teste" then return speaker end
+      if name == "Caixa Teste" then return speakerOn and speaker or nil end
       assert(name == "LG ULTRAWIDE")
       if present then return device end
     end,
     allOutputDevices = function()
-      return present and {device, speaker, speaker, copy, export} or {speaker, copy, export}
+      local list = {copy, export}
+      if speakerOn then table.insert(list, 1, speaker) table.insert(list, 1, speaker) end
+      if present then table.insert(list, 1, device) end
+      return list
     end,
     watcher = {
       setCallback = function(callback) audioEvent = callback end,
@@ -100,7 +104,7 @@ timer.run()
 assert(current == device)
 -- Escolha pelo menu: marca, guarda, troca e continua valendo depois de recarregar.
 local items = menu()
-assert(#items == 5 and items[4].title == "-" and not items[5].checked and title == "🔊" and items[2].title == "LG ULTRAWIDE" and items[2].checked and not items[3].checked)
+assert(#items == 6 and items[4].title == "-" and not items[6].checked and title == "🔊" and items[2].title == "LG ULTRAWIDE" and items[2].checked and not items[3].checked)
 items[3].fn()
 timer.run()
 assert(current == speaker)
@@ -113,13 +117,13 @@ timer.run()
 assert(current == device)
 present = false
 items = menu()
-assert(items[#items - 2].title == "LG ULTRAWIDE (desconectado)" and items[#items - 2].checked)
+assert(items[#items - 3].title == "LG ULTRAWIDE (desconectado)" and items[#items - 3].checked)
 -- Pausa: cancela a troca em andamento, ignora todos os eventos e mantém a escolha, mesmo depois de recarregar.
 present, current = true, speaker
 hs.screen.watcher.fire()
 local pending = timer
-menu()[5].fn()
-assert(pending.stopped and title == "🔊⏸" and menu()[5].checked and menu()[2].checked)
+menu()[6].fn()
+assert(pending.stopped and title == "🔊⏸" and menu()[6].checked and menu()[2].checked)
 pending.run()
 dofile("bkp_init.lua")
 present = false
@@ -129,20 +133,75 @@ audioEvent("dev#")
 hs.screen.watcher.fire()
 hs.caffeinate.watcher.fire(2)
 hs.distributednotifications.fire("com.apple.screenIsUnlocked")
-assert(timer == pending and current == speaker and title == "🔊⏸" and menu()[2].checked and menu()[5].checked)
+assert(timer == pending and current == speaker and title == "🔊⏸" and menu()[2].checked and menu()[6].checked)
 -- Na pausa, a escolha no menu troca o som na hora e a pausa continua.
 menu()[2].fn()
 timer.run()
-assert(current == device and menu()[5].checked)
+assert(current == device and menu()[6].checked)
 -- Ao sair da pausa, o som volta à saída escolhida.
 current = speaker
-menu()[5].fn()
+menu()[6].fn()
 timer.run()
-assert(current == device and title == "🔊" and not menu()[5].checked)
+assert(current == device and title == "🔊" and not menu()[6].checked)
 present = false
 for _, invalid in ipairs({"", 7, false}) do
   for key in pairs(saved) do saved[key] = invalid end
   dofile("bkp_init.lua")
   assert(menu()[3].title == "LG ULTRAWIDE (desconectado)")
 end
-print("OK • outro monitor, reconexão, eqMac, limite, cancelamento, retomada, escolha no menu e pausa")
+-- Segunda opção: vale só com a escolhida desligada, e a troca acontece uma vez em cada mudança.
+for key in pairs(saved) do saved[key] = nil end
+present, speakerOn, current = false, true, nil
+dofile("bkp_init.lua")
+local function second() return menu()[#menu() - 1] end
+timer.run()
+assert(current == nil and second().title == "Se estiver desligada, usar: nenhuma" and second().menu[1].checked)
+assert(#second().menu == 2 and second().menu[2].title == "Caixa Teste")
+second().menu[2].fn()
+timer.run()
+assert(current == speaker and second().menu[2].checked and not second().menu[1].checked)
+assert(second().title == "Se estiver desligada, usar: Caixa Teste")
+dofile("bkp_init.lua")
+local before = timer
+before.run()
+audioEvent("dev#")
+assert(timer == before)
+present = true
+audioEvent("dev#")
+timer.run()
+assert(current == device)
+timer.run()
+present, current = false, nil
+audioEvent("dev#")
+timer.run()
+assert(current == speaker)
+timer.run()
+-- Uma troca feita à mão no Mac continua valendo enquanto nada muda.
+local other = {name = function() return "Fone Teste" end}
+current = other
+before = timer
+audioEvent("dev#")
+assert(timer == before and current == other)
+-- As duas desligadas: nada é tentado nem avisado. A segunda aparece como desconectada.
+speakerOn = false
+audioEvent("dev#")
+hs.screen.watcher.fire()
+timer.run()
+assert(current == other and notices == 1 and second().menu[2].title == "Caixa Teste (desconectado)")
+-- Escolhida e segunda iguais equivalem a nenhuma segunda, e Nenhuma apaga a escolha.
+speakerOn = true
+menu()[2].fn()
+assert(menu()[2].title == "Caixa Teste" and second().title == "Se estiver desligada, usar: nenhuma")
+second().menu[1].fn()
+assert(saved.segundaSaidaDeAudio == "")
+-- Na pausa, a segunda opção não muda o som.
+for key in pairs(saved) do saved[key] = nil end
+saved.trocaDeSomPausada, saved.segundaSaidaDeAudio = true, "Caixa Teste"
+before = timer
+dofile("bkp_init.lua")
+present = true
+audioEvent("dev#")
+present = false
+audioEvent("dev#")
+assert(timer == before and current == other)
+print("OK • segunda opção, outro monitor, reconexão, eqMac, limite, cancelamento, retomada, escolha no menu e pausa")
