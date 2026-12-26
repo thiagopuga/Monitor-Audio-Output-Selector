@@ -27,3 +27,7 @@ Guarde a configuração ativa antes de testar. Em caso de falha, recupere a cóp
 ## Backlog proposto
 
 Conferir com o LG ULTRAWIDE real se o som volta uma vez ao reconectar e ao acordar o Mac, com o eqMac aberto.
+
+## Roadmap proposto
+
+Guardar uma segunda saída preferida, para valer quando a primeira não estiver ligada.
