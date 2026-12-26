@@ -17,7 +17,7 @@ local function watcher()
   end
   return obj
 end
-local saved, menu = {}, nil
+local saved, menu, title = {}, nil, nil
 local speaker = {
   name = function() return "Caixa Teste" end,
   setDefaultOutputDevice = function(self) current = self end
@@ -31,7 +31,7 @@ hs = {
   },
   menubar = {new = function()
     return {
-      setTitle = function() end, setTooltip = function() end,
+      setTitle = function(_, text) title = text end, setTooltip = function() end,
       setMenu = function(_, build) menu = build end
     }
   end},
@@ -100,7 +100,7 @@ timer.run()
 assert(current == device)
 -- Escolha pelo menu: marca, guarda, troca e continua valendo depois de recarregar.
 local items = menu()
-assert(#items == 3 and items[2].title == "LG ULTRAWIDE" and items[2].checked and not items[3].checked)
+assert(#items == 5 and items[4].title == "-" and not items[5].checked and title == "🔊" and items[2].title == "LG ULTRAWIDE" and items[2].checked and not items[3].checked)
 items[3].fn()
 timer.run()
 assert(current == speaker)
@@ -113,10 +113,36 @@ timer.run()
 assert(current == device)
 present = false
 items = menu()
-assert(items[#items].title == "LG ULTRAWIDE (desconectado)" and items[#items].checked)
+assert(items[#items - 2].title == "LG ULTRAWIDE (desconectado)" and items[#items - 2].checked)
+-- Pausa: cancela a troca em andamento, ignora todos os eventos e mantém a escolha, mesmo depois de recarregar.
+present, current = true, speaker
+hs.screen.watcher.fire()
+local pending = timer
+menu()[5].fn()
+assert(pending.stopped and title == "🔊⏸" and menu()[5].checked and menu()[2].checked)
+pending.run()
+dofile("bkp_init.lua")
+present = false
+audioEvent("dev#")
+present = true
+audioEvent("dev#")
+hs.screen.watcher.fire()
+hs.caffeinate.watcher.fire(2)
+hs.distributednotifications.fire("com.apple.screenIsUnlocked")
+assert(timer == pending and current == speaker and title == "🔊⏸" and menu()[2].checked and menu()[5].checked)
+-- Na pausa, a escolha no menu troca o som na hora e a pausa continua.
+menu()[2].fn()
+timer.run()
+assert(current == device and menu()[5].checked)
+-- Ao sair da pausa, o som volta à saída escolhida.
+current = speaker
+menu()[5].fn()
+timer.run()
+assert(current == device and title == "🔊" and not menu()[5].checked)
+present = false
 for _, invalid in ipairs({"", 7, false}) do
   for key in pairs(saved) do saved[key] = invalid end
   dofile("bkp_init.lua")
   assert(menu()[3].title == "LG ULTRAWIDE (desconectado)")
 end
-print("OK • outro monitor, reconexão, eqMac, limite, cancelamento, retomada e escolha no menu")
+print("OK • outro monitor, reconexão, eqMac, limite, cancelamento, retomada, escolha no menu e pausa")

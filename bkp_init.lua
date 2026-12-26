@@ -9,6 +9,10 @@ end
 
 local targetOutputName = savedOutputName()
 
+-- A pausa tambem fica guardada e nao muda a saida escolhida.
+local pausedKey = "trocaDeSomPausada"
+local paused = hs.settings.get(pausedKey) == true
+
 local eqMacSuffix = " (eqMac)"
 local retryTimer = nil
 local retryToken = 0
@@ -37,7 +41,11 @@ local function stopRetry()
 end
 
 -- Sem a saida escolhida ligada, nao tenta nem avisa: o som fica onde esta.
-local function forceOutputToTarget(reason)
+-- Na pausa, so uma escolha feita no menu muda o som.
+local function forceOutputToTarget(reason, chosen)
+  if paused and not chosen then
+    return
+  end
   stopRetry()
   local token = retryToken
   local attempt = 0
@@ -82,7 +90,28 @@ local function chooseOutput(name)
   targetOutputName = name
   hs.settings.set(settingsKey, name)
   targetWasPresent = targetDevice() ~= nil
-  forceOutputToTarget("escolha no menu")
+  forceOutputToTarget("escolha no menu", true)
+end
+
+-- Global para nao ser descartado pela limpeza de memoria do Lua.
+audioOutputMenu = hs.menubar.new()
+
+local function showState()
+  if audioOutputMenu then
+    audioOutputMenu:setTitle(paused and "🔊⏸" or "🔊")
+    audioOutputMenu:setTooltip(paused and "Troca automatica de som pausada" or "Escolher para onde vai o som")
+  end
+end
+
+local function togglePause()
+  paused = not paused
+  hs.settings.set(pausedKey, paused)
+  showState()
+  if paused then
+    stopRetry()
+  else
+    forceOutputToTarget("fim da pausa")
+  end
 end
 
 -- Lista as saidas ligadas agora. A escolhida aparece mesmo desconectada.
@@ -108,16 +137,15 @@ local function outputMenu()
   if not found then
     table.insert(items, { title = targetOutputName .. " (desconectado)", checked = true, disabled = true })
   end
+  table.insert(items, { title = "-" })
+  table.insert(items, { title = "Pausar a troca automática", checked = paused, fn = togglePause })
   return items
 end
 
--- Global para nao ser descartado pela limpeza de memoria do Lua.
-audioOutputMenu = hs.menubar.new()
 if audioOutputMenu then
-  audioOutputMenu:setTitle("🔊")
-  audioOutputMenu:setTooltip("Escolher para onde vai o som")
   audioOutputMenu:setMenu(outputMenu)
 end
+showState()
 
 -- Ao carregar/recarregar o Hammerspoon.
 forceOutputToTarget("hammerspoon carregado")
