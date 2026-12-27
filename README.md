@@ -6,7 +6,7 @@ Consulte as [regras locais](AGENTS.md) antes de alterações.
 
 ## Arquitetura
 
-bkp_init.lua observa tela, energia, desbloqueio e a chegada de saídas de som. Se nem a saída escolhida nem a segunda opção estão ligadas, como em outro monitor, nada é tentado nem avisado. Quando uma delas chega ou sai, a troca é feita uma vez, com até cinco tentativas se outro programa a desfizer. A cópia criada pelo eqMac, com o sufixo (eqMac), vale como a mesma saída. O ícone 🔊 na barra de menus lista as saídas ligadas e guarda a escolhida nas preferências do Hammerspoon, na chave saidaDeAudioEscolhida. Enquanto nada foi escolhido, vale `LG ULTRAWIDE`. O item Se estiver desligada, usar guarda a segunda opção na chave segundaSaidaDeAudio. Ela começa vazia, vale só enquanto a escolhida está desligada e devolve o som à escolhida quando ela volta. O item Pausar a troca automática guarda a pausa na chave trocaDeSomPausada, mostra 🔊⏸ na barra e mantém a saída escolhida. Na pausa, só uma escolha no menu muda o som. Ao desligar a pausa, o som volta à saída escolhida. O ZIP é material local.
+bkp_init.lua observa tela, energia, desbloqueio e a chegada de saídas de som. Se nem a saída escolhida nem a segunda opção estão ligadas, como em outro monitor, nada é tentado nem avisado. Quando uma delas chega ou sai, a troca é feita uma vez, com até cinco tentativas se outro programa a desfizer. A cópia criada pelo eqMac, com o sufixo (eqMac), vale como a mesma saída. O ícone 🔊 na barra de menus mostra no alto a saída em uso agora, em Som agora, e lista as saídas ligadas e guarda a escolhida nas preferências do Hammerspoon, na chave saidaDeAudioEscolhida. Enquanto nada foi escolhido, vale `LG ULTRAWIDE`. O item Se estiver desligada, usar guarda a segunda opção na chave segundaSaidaDeAudio. Ela começa vazia, vale só enquanto a escolhida está desligada e devolve o som à escolhida quando ela volta. O item Pausar a troca automática guarda a pausa na chave trocaDeSomPausada, mostra 🔊⏸ na barra e mantém a saída escolhida. Na pausa, só uma escolha no menu muda o som. Ao desligar a pausa, o som volta à saída escolhida. O ZIP é material local.
 
 ## Requisitos
 
@@ -33,7 +33,3 @@ Guarde a configuração ativa antes de testar. Em caso de falha, copie a versão
 ## Backlog proposto
 
 Conferir com o LG ULTRAWIDE real se o som volta uma vez ao reconectar e ao acordar o Mac, com o eqMac aberto. Conferir também a segunda opção com o LG desligado.
-
-## Roadmap proposto
-
-Mostrar no menu para onde o som está indo agora.

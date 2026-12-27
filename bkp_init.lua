@@ -157,7 +157,16 @@ local function addOutputs(items, marked, hidden, choose)
 end
 
 local function outputMenu()
-  local items = addOutputs({ { title = "Enviar o som para:", disabled = true } }, targetOutputName, nil, chooseOutput)
+  -- O menu e montado ao abrir, entao mostra a saida em uso naquele momento. A copia do eqMac aparece com o nome da saida.
+  local current = defaultOutputName()
+  if current:sub(-#eqMacSuffix) == eqMacSuffix then
+    current = current:sub(1, -#eqMacSuffix - 1)
+  end
+  local items = addOutputs({
+    { title = "Som agora: " .. current, disabled = true },
+    { title = "-" },
+    { title = "Enviar o som para:", disabled = true }
+  }, targetOutputName, nil, chooseOutput)
   -- A mesma saida nas duas opcoes equivale a nenhuma segunda.
   local second = secondOutputName ~= targetOutputName and secondOutputName or nil
   local none = { title = "Nenhuma", checked = second == nil, fn = function() chooseSecond(nil) end }
