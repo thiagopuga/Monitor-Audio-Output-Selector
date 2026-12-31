@@ -16,7 +16,15 @@ local secondOutputName = type(savedSecond) == "string" and savedSecond ~= "" and
 
 -- A pausa tambem fica guardada e nao muda a saida escolhida.
 local pausedKey = "trocaDeSomPausada"
+local deadlineKey = "trocaDeSomPausadaAte"
+local deadline = hs.settings.get(deadlineKey)
 local paused = hs.settings.get(pausedKey) == true
+if paused or type(deadline) ~= "number" or not (deadline > os.time() and deadline <= os.time() + 3600) then
+  deadline = nil
+else
+  paused = true
+end
+local pauseTimer
 
 local eqMacSuffix = " (eqMac)"
 local retryTimer = nil
@@ -126,14 +134,40 @@ local function showState()
   end
 end
 
-local function togglePause()
-  paused = not paused
-  hs.settings.set(pausedKey, paused)
+local function setPause(active, untilTime)
+  if pauseTimer then
+    pauseTimer:stop()
+    pauseTimer = nil
+  end
+  paused, deadline = active, untilTime
+  hs.settings.set(pausedKey, paused and deadline == nil)
+  hs.settings.set(deadlineKey, deadline or 0)
   showState()
   if paused then
     stopRetry()
   else
     forceOutputToTarget("fim da pausa")
+  end
+end
+
+-- O temporizador pode ficar suspenso durante o repouso do Mac.
+local function scheduleResume()
+  if not deadline then return end
+  local remaining = deadline - os.time()
+  if remaining <= 0 then
+    setPause(false)
+    return
+  end
+  if pauseTimer then pauseTimer:stop() end
+  pauseTimer = hs.timer.doAfter(remaining, scheduleResume)
+end
+
+local function pauseForHour()
+  if deadline then
+    setPause(false)
+  else
+    setPause(true, os.time() + 3600)
+    scheduleResume()
   end
 end
 
@@ -175,7 +209,9 @@ local function outputMenu()
     title = "Se estiver desligada, usar: " .. (second or "nenhuma"),
     menu = addOutputs({ none }, second, targetOutputName, chooseSecond)
   })
-  table.insert(items, { title = "Pausar a troca automática", checked = paused, fn = togglePause })
+  table.insert(items, { title = "Pausar a troca automática", checked = paused and not deadline,
+    fn = function() setPause(not paused or deadline ~= nil) end })
+  table.insert(items, { title = "Pausar por 1 hora", checked = deadline ~= nil, fn = pauseForHour })
   return items
 end
 
@@ -185,6 +221,7 @@ end
 showState()
 
 -- Ao carregar/recarregar o Hammerspoon.
+scheduleResume()
 forceOutputToTarget("hammerspoon carregado")
 
 -- O audio do monitor pode aparecer depois da tela: troca uma vez, quando a saida escolhida chega.
@@ -217,7 +254,7 @@ local caffeinateWatcher = hs.caffeinate.watcher.new(function(event)
     or event == hs.caffeinate.watcher.systemDidWake
     or event == hs.caffeinate.watcher.screensDidWake
   then
-    forceOutputToTarget(eventName)
+    if deadline then scheduleResume() else forceOutputToTarget(eventName) end
   end
 end)
 caffeinateWatcher:start()

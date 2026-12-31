@@ -110,7 +110,7 @@ end
 current = device
 -- Escolha pelo menu: marca, guarda, troca e continua valendo depois de recarregar.
 local items = menu()
-assert(#items == 8 and items[6].title == "-" and not items[8].checked and title == "🔊" and items[4].title == "LG ULTRAWIDE" and items[4].checked and not items[5].checked)
+assert(#items == 9 and items[9].title == "Pausar por 1 hora" and not items[9].checked and items[6].title == "-" and not items[8].checked and title == "🔊" and items[4].title == "LG ULTRAWIDE" and items[4].checked and not items[5].checked)
 items[5].fn()
 timer.run()
 assert(current == speaker)
@@ -123,7 +123,7 @@ timer.run()
 assert(current == device)
 present = false
 items = menu()
-assert(items[#items - 3].title == "LG ULTRAWIDE (desconectado)" and items[#items - 3].checked)
+assert(items[#items - 4].title == "LG ULTRAWIDE (desconectado)" and items[#items - 4].checked)
 -- Pausa: cancela a troca em andamento, ignora todos os eventos e mantém a escolha, mesmo depois de recarregar.
 present, current = true, speaker
 hs.screen.watcher.fire()
@@ -159,7 +159,7 @@ end
 for key in pairs(saved) do saved[key] = nil end
 present, speakerOn, current = false, true, nil
 dofile("bkp_init.lua")
-local function second() return menu()[#menu() - 1] end
+local function second() return menu()[#menu() - 2] end
 timer.run()
 assert(current == nil and second().title == "Se estiver desligada, usar: nenhuma" and second().menu[1].checked)
 assert(#second().menu == 2 and second().menu[2].title == "Caixa Teste")
@@ -210,4 +210,36 @@ audioEvent("dev#")
 present = false
 audioEvent("dev#")
 assert(timer == before and current == other)
+-- Relógio fictício, inclusive durante o repouso.
+local now = 10000
+os.time = function() return now end
+menu()[9].fn()
+assert(timer.delay == 3600 and menu()[9].checked and not menu()[8].checked)
+now = now + 3599
+dofile("bkp_init.lua")
+assert(timer.delay == 1 and title == "🔊⏸")
+hs.screen.watcher.fire()
+assert(timer.delay == 1 and current == other)
+now = now + 1
+timer.run()
+assert(title == "🔊" and timer.delay == 0.5)
+timer.run()
+assert(current == speaker)
+menu()[9].fn()
+local cancelled = timer
+menu()[9].fn()
+assert(cancelled.stopped and title == "🔊")
+menu()[9].fn()
+present = true
+now = now + 3700
+hs.caffeinate.watcher.fire(2)
+assert(title == "🔊" and timer.delay == 0.5)
+timer.run()
+assert(current == device)
+menu()[9].fn()
+local replaced = timer
+menu()[8].fn()
+now = now + 3600
+replaced.run()
+assert(replaced.stopped and menu()[8].checked and not menu()[9].checked)
 print("OK • segunda opção, outro monitor, reconexão, eqMac, limite, cancelamento, retomada, escolha no menu e pausa")
